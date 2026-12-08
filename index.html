@@ -12,82 +12,53 @@ html<!DOCTYPE html>
   #viewer { width: 100%; max-width: 900px; height: 600px; margin: auto; background: white; border: 1px solid #ddd; position: relative; }
   .btns { margin: 14px 0 20px; }
   button { padding: 10px 14px; margin: 4px; border: 0; border-radius: 20px; background: #111; color: white; font-size: 14px; }
-  #status { font-size: 13px; color: #888; margin-top: 8px; }
+  #status { font-size: 14px; color: #333; margin: 10px; background: #fff3cd; padding: 8px; }
   @media (max-width: 600px) { #viewer { height: 420px; } }
 </style>
 </head>
 <body>
 <h1>DD-Quadrhexano e2 (3-4-6-7)</h1>
-<p>Tocá y arrastrá para girar. Pellizcá para acercar. 986 átomos.</p>
+<p>Tocá y arrastrá para girar. Pellizcá para acercar.</p>
 <div id="viewer"></div>
 <div id="status">Cargando molécula...</div>
 <div class="btns">
   <button onclick="viewer.spin(true)">▶ Girar</button>
   <button onclick="viewer.spin(false)">⏸ Pausar</button>
-  <button onclick="setStyle('stick')">Palitos</button>
-  <button onclick="setStyle('sphere')">Bolas</button>
-  <button onclick="setStyle('stick-sphere')">Bolas y palitos</button>
   <button onclick="viewer.setBackgroundColor('white'); viewer.render()">Fondo blanco</button>
   <button onclick="viewer.setBackgroundColor('black'); viewer.render()">Fondo negro</button>
 </div>
 
 <script>
 let viewer = $3Dmol.createViewer("viewer", { backgroundColor: "white" });
-let currentStyle = "stick-sphere";
 
-function setStyle(mode) {
-  currentStyle = mode;
-  viewer.setStyle({}, {});
-  if (mode === "stick") viewer.setStyle({}, {stick:{}});
-  if (mode === "sphere") viewer.setStyle({}, {sphere:{scale:0.3}});
-  if (mode === "stick-sphere") viewer.setStyle({}, {stick:{}, sphere:{scale:0.25}});
-  viewer.render();
-}
-
-fetch("DD-Quadrhexano_e2_3-4-6-7.pdb")
+fetch(encodeURI("DD-Quadrhexano e2 (3-4-6-7).pdb"))
   .then(r => {
-    if (!r.ok) throw new Error("No se encontró el PDB");
+    if (!r.ok) throw new Error("No se encontró el PDB, error " + r.status);
     return r.text();
   })
   .then(text => {
-    // Corregir el PDB de ArgusLab: reescribir en formato PDB estándar
     let lines = text.split("\n");
-    let fixed = "";
-    let serial = 0;
+    let atoms = [];
     for (let line of lines) {
       if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) continue;
       let p = line.trim().split(/\s+/);
-      // p = [ATOM, num, nombre(C/H), DEF, ?, resSeq, x, y, z, elemento_malo]
       if (p.length < 9) continue;
-      let name = p[2]; // C o H, este sí es correcto
-      let elem = name; // usar el nombre como elemento, no la última columna
-      let resSeq = parseInt(p[5]) || 1;
+      let elem = p[2];
       let x = parseFloat(p[6]), y = parseFloat(p[7]), z = parseFloat(p[8]);
-      serial++;
-      // Formato PDB estándar: columnas exactas
-      let pdbLine =
-        "ATOM  " +
-        String(serial).padStart(5, " ") + " " +
-        (" " + name).padStart(4, " ") + " " +
-        "MOL A" +
-        String(resSeq).padStart(4, " ") + "    " +
-        x.toFixed(3).padStart(8, " ") +
-        y.toFixed(3).padStart(8, " ") +
-        z.toFixed(3).padStart(8, " ") +
-        "  1.00  0.00          " +
-        elem.padStart(2, " ");
-      fixed += pdbLine + "\n";
+      if (isNaN(x)) continue;
+      atoms.push(elem + " " + x + " " + y + " " + z);
     }
-    fixed += "END\n";
-    viewer.addModel(fixed, "pdb");
-    setStyle("stick-sphere");
+    if (atoms.length === 0) throw new Error("No se pudo leer ningún átomo del PDB");
+    let xyz = atoms.length + "\nDD-Quadrhexano\n" + atoms.join("\n");
+    viewer.addModel(xyz, "xyz");
+    viewer.setStyle({}, {stick:{}, sphere:{scale:0.25}});
     viewer.zoomTo();
     viewer.spin(true);
     viewer.render();
-    document.getElementById("status").textContent = "Listo: " + serial + " átomos cargados.";
+    document.getElementById("status").textContent = "Listo: " + atoms.length + " átomos cargados.";
   })
   .catch(e => {
-    document.getElementById("status").textContent = "Error: " + e.message + " - Revisá que el archivo .pdb esté en el repo.";
+    document.getElementById("status").textContent = "Error: " + e.message;
   });
 </script>
 </body>
