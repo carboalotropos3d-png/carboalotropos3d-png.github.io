@@ -1,9 +1,9 @@
-tml<!DOCTYPE html>
+html<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DD-Quadrhexano%20e2%20(3%204%206%207)</title>
+<title>DD-Quadrhexano e2 (3-4-6-7)</title>
 <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
 <style>
   body { font-family: sans-serif; margin: 0; background: #f2f2f2; text-align: center; }
@@ -19,7 +19,7 @@ tml<!DOCTYPE html>
 </head>
 <body>
 <h1>DD-Quadrhexano%20e2%20(3%204%206%207)</h1>
-<p>Solo esqueleto de carbono. Tocá y arrastrá para girar.</p>
+<p>Solo esqueleto de carbono sp3. Enlaces C-C 1.35 - 1.65 Å, máx 4 por C.</p>
 <div id="viewer"></div>
 <div id="status">Cargando molécula...</div>
 <div class="btns">
@@ -54,59 +54,73 @@ fetch("DD-Quadrhexano%20e2%20(3-4-6-7).pdb")
     return r.text();
   })
   .then(text => {
-    let lines = text.split("\n");
     let carbons = [];
-    for (let line of lines) {
+    for (let line of text.split("\n")) {
       if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) continue;
       let p = line.trim().split(/\s+/);
       if (p.length < 9) continue;
-      if (p[2] !== "C") continue; // sacar hidrógenos, solo carbonos
+      if (p[2] !== "C") continue;
       let x = parseFloat(p[6]), y = parseFloat(p[7]), z = parseFloat(p[8]);
       if (isNaN(x)) continue;
       carbons.push({x:x, y:y, z:z});
     }
-    if (carbons.length === 0) throw new Error("No se encontraron carbonos");
 
-    // Armar PDB solo con C + CONECT calculado por distancia
-    // Así no se pierde ningún enlace periférico
+    // sp3: C(sp3)-C(sp3) = 1.54 Å en literatura, rango 1.35 - 1.65 Å
+    let candidates = [];
+    for (let i = 0; i < carbons.length; i++) {
+      for (let j = i + 1; j < carbons.length; j++) {
+        let dx = carbons[i].x - carbons[j].x;
+        let dy = carbons[i].y - carbons[j].y;
+        let dz = carbons[i].z - carbons[j].z;
+        let d = Math.sqrt(dx*dx + dy*dy + dz*dz);
+        if (d >= 1.35 && d <= 1.65) candidates.push({i:i, j:j, d:d});
+      }
+    }
+    candidates.sort((a,b) => a.d - b.d);
+
+    // Máximo 4 enlaces por carbono (sp3)
+    let degree = new Array(carbons.length).fill(0);
+    let bonds = [];
+    for (let c of candidates) {
+      if (degree[c.i] < 4 && degree[c.j] < 4) {
+        bonds.push(c);
+        degree[c.i]++;
+        degree[c.j]++;
+      }
+    }
+
     let pdb = "";
     carbons.forEach((a, i) => {
       let n = i + 1;
       pdb += "ATOM  " + String(n).padStart(5," ") + " " + " C   " + " MOL A" + String(1).padStart(4," ") + "    " +
         a.x.toFixed(3).padStart(8," ") + a.y.toFixed(3).padStart(8," ") + a.z.toFixed(3).padStart(8," ") + "  1.00  0.00           C  \n";
     });
-    // CONECT: unir carbonos a menos de 1.5 Angstrom
-    let bonds = 0;
+    let conectMap = {};
+    bonds.forEach(b => {
+      if (!conectMap[b.i]) conectMap[b.i] = [];
+      if (!conectMap[b.j]) conectMap[b.j] = [];
+      conectMap[b.i].push(b.j+1);
+      conectMap[b.j].push(b.i+1);
+    });
     for (let i = 0; i < carbons.length; i++) {
-      let con = [i+1];
-      for (let j = 0; j < carbons.length; j++) {
-        if (i === j) continue;
-        let dx = carbons[i].x - carbons[j].x;
-        let dy = carbons[i].y - carbons[j].y;
-        let dz = carbons[i].z - carbons[j].z;
-        let d = Math.sqrt(dx*dx + dy*dy + dz*dz);
-        if (d < 1.9 && d > 0.1) con.push(j+1);
-      }
-      if (con.length > 1) {
-        pdb += "CONECT" + con.map(n => String(n).padStart(5," ")).join("") + "\n";
-        bonds += con.length - 1;
+      if (conectMap[i]) {
+        pdb += "CONECT" + [i+1, ...conectMap[i]].map(n => String(n).padStart(5," ")).join("") + "\n";
       }
     }
     pdb += "END\n";
+
+    let avg = bonds.length ? (bonds.reduce((s,b)=>s+b.d,0)/bonds.length).toFixed(3) : "0";
+    let minD = bonds.length ? Math.min(...bonds.map(b=>b.d)).toFixed(3) : "0";
+    let maxD = bonds.length ? Math.max(...bonds.map(b=>b.d)).toFixed(3) : "0";
 
     viewer.addModel(pdb, "pdb");
     setMode("stick");
     viewer.zoomTo();
     viewer.spin(true);
     viewer.render();
-    document.getElementById("status").textContent = "Listo: " + carbons.length + " carbonos, " + Math.round(bonds/2) + " enlaces. Sin hidrógenos.";
+    document.getElementById("status").textContent = "Listo: " + carbons.length + " C sp3, " + bonds.length + " enlaces C-C. Longitud " + minD + " - " + maxD + " Å, promedio " + avg + " Å (esperado ~1.54 Å).";
   })
   .catch(e => {
-    document.getElementById("status").textContent = "Error: " + e.message;
-  });
-</script>
-</body>
-</html>
     document.getElementById("status").textContent = "Error: " + e.message;
   });
 </script>
