@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+html<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -12,19 +12,16 @@
   #viewer { width: 100%; max-width: 900px; height: 600px; margin: auto; background: white; border: 1px solid #ddd; position: relative; }
   .btns { margin: 14px 0 20px; }
   button { padding: 10px 14px; margin: 4px; border: 0; border-radius: 20px; background: #111; color: white; font-size: 14px; }
-  button.active { background: #0066cc; }
   #status { font-size: 14px; color: #333; margin: 10px; background: #fff3cd; padding: 8px; }
   @media (max-width: 600px) { #viewer { height: 420px; } }
 </style>
 </head>
 <body>
 <h1>DD-Quadrhexano e2 (3-4-6-7)</h1>
-<p>Solo esqueleto de carbono sp3. Enlaces C-C 1.35 - 1.65 Å, máx 4 por C.</p>
+<p>Tocá y arrastrá para girar. Pellizcá para acercar.</p>
 <div id="viewer"></div>
 <div id="status">Cargando molécula...</div>
 <div class="btns">
-  <button id="btn-stick" class="active" onclick="setMode('stick')">Solo palitos finos</button>
-  <button id="btn-ball" onclick="setMode('ball')">Bolas y palitos</button>
   <button onclick="viewer.spin(true)">▶ Girar</button>
   <button onclick="viewer.spin(false)">⏸ Pausar</button>
   <button onclick="viewer.setBackgroundColor('white'); viewer.render()">Fondo blanco</button>
@@ -34,95 +31,31 @@
 <script>
 let viewer = $3Dmol.createViewer("viewer", { backgroundColor: "white" });
 
-function setMode(mode) {
-  document.getElementById("btn-stick").classList.remove("active");
-  document.getElementById("btn-ball").classList.remove("active");
-  viewer.setStyle({}, {});
-  if (mode === "stick") {
-    document.getElementById("btn-stick").classList.add("active");
-    viewer.setStyle({}, {stick:{radius:0.08, colorscheme:"Jmol"}});
-  } else {
-    document.getElementById("btn-ball").classList.add("active");
-    viewer.setStyle({}, {stick:{radius:0.08}, sphere:{scale:0.28, colorscheme:"Jmol"}});
-  }
-  viewer.render();
-}
-
-fetch("DD-Quadrhexano%20e2%20(3-4-6-7).pdb")
+fetch(encodeURI("DD-Quadrhexano%20e2%20(3%204%206%207).pdb"))
   .then(r => {
     if (!r.ok) throw new Error("No se encontró el PDB, error " + r.status);
     return r.text();
   })
   .then(text => {
-    let carbons = [];
-    for (let line of text.split("\n")) {
+    let lines = text.split("\n");
+    let atoms = [];
+    for (let line of lines) {
       if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) continue;
-      // PDB por columnas fijas, no por split:
-      // x = caracteres 31-38, y = 39-46, z = 47-54
-      // elemento = caracteres 77-78, si está vacío usar nombre del átomo 13-16
-      let elem = line.substring(76,78).trim();
-      if (!elem) elem = line.substring(12,16).trim().charAt(0);
-      if (elem !== "C") continue;
-      let x = parseFloat(line.substring(30,38));
-      let y = parseFloat(line.substring(38,46));
-      let z = parseFloat(line.substring(46,54));
-      if (isNaN(x) || isNaN(y) || isNaN(z)) continue;
-      carbons.push({x:x, y:y, z:z});
+      let p = line.trim().split(/\s+/);
+      if (p.length < 9) continue;
+      let elem = p[2];
+      let x = parseFloat(p[6]), y = parseFloat(p[7]), z = parseFloat(p[8]);
+      if (isNaN(x)) continue;
+      atoms.push(elem + " " + x + " " + y + " " + z);
     }
-
-    // sp3: C(sp3)-C(sp3) = 1.54 Å, rango 1.35 - 1.65 Å
-    let candidates = [];
-    for (let i = 0; i < carbons.length; i++) {
-      for (let j = i + 1; j < carbons.length; j++) {
-        let dx = carbons[i].x - carbons[j].x;
-        let dy = carbons[i].y - carbons[j].y;
-        let dz = carbons[i].z - carbons[j].z;
-        let d = Math.sqrt(dx*dx + dy*dy + dz*dz);
-        if (d >= 1.35 && d <= 1.65) candidates.push({i:i, j:j, d:d});
-      }
-    }
-    candidates.sort((a,b) => a.d - b.d);
-
-    let degree = new Array(carbons.length).fill(0);
-    let bonds = [];
-    for (let c of candidates) {
-      if (degree[c.i] < 4 && degree[c.j] < 4) {
-        bonds.push(c);
-        degree[c.i]++;
-        degree[c.j]++;
-      }
-    }
-
-    let pdb = "";
-    carbons.forEach((a, i) => {
-      let n = i + 1;
-      pdb += "ATOM  " + String(n).padStart(5," ") + " " + " C   " + " MOL A" + String(1).padStart(4," ") + "    " +
-        a.x.toFixed(3).padStart(8," ") + a.y.toFixed(3).padStart(8," ") + a.z.toFixed(3).padStart(8," ") + "  1.00  0.00           C  \n";
-    });
-    let conectMap = {};
-    bonds.forEach(b => {
-      if (!conectMap[b.i]) conectMap[b.i] = [];
-      if (!conectMap[b.j]) conectMap[b.j] = [];
-      conectMap[b.i].push(b.j+1);
-      conectMap[b.j].push(b.i+1);
-    });
-    for (let i = 0; i < carbons.length; i++) {
-      if (conectMap[i]) {
-        pdb += "CONECT" + [i+1, ...conectMap[i]].map(n => String(n).padStart(5," ")).join("") + "\n";
-      }
-    }
-    pdb += "END\n";
-
-    let avg = bonds.length ? (bonds.reduce((s,b)=>s+b.d,0)/bonds.length).toFixed(3) : "0";
-    let minD = bonds.length ? Math.min(...bonds.map(b=>b.d)).toFixed(3) : "0";
-    let maxD = bonds.length ? Math.max(...bonds.map(b=>b.d)).toFixed(3) : "0";
-
-    viewer.addModel(pdb, "pdb");
-    setMode("stick");
+    if (atoms.length === 0) throw new Error("No se pudo leer ningún átomo del PDB");
+    let xyz = atoms.length + "\nDD-Quadrhexano\n" + atoms.join("\n");
+    viewer.addModel(xyz, "xyz");
+    viewer.setStyle({}, {stick:{}, sphere:{scale:0.25}});
     viewer.zoomTo();
     viewer.spin(true);
     viewer.render();
-    document.getElementById("status").textContent = "Listo: " + carbons.length + " C sp3, " + bonds.length + " enlaces C-C. Longitud " + minD + " - " + maxD + " Å, promedio " + avg + " Å (esperado ~1.54 Å).";
+    document.getElementById("status").textContent = "Listo: " + atoms.length + " átomos cargados.";
   })
   .catch(e => {
     document.getElementById("status").textContent = "Error: " + e.message;
