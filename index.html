@@ -75,7 +75,7 @@ fetch("DD-Quadrhexano%20e2%20(3-4-6-7).pdb")
       pdb += "ATOM  " + String(n).padStart(5," ") + " " + " C   " + " MOL A" + String(1).padStart(4," ") + "    " +
         a.x.toFixed(3).padStart(8," ") + a.y.toFixed(3).padStart(8," ") + a.z.toFixed(3).padStart(8," ") + "  1.00  0.00           C  \n";
     });
-    // CONECT: unir carbonos a menos de 1.6 Angstrom
+    // CONECT: unir carbonos a menos de 1.5 Angstrom
     let bonds = 0;
     for (let i = 0; i < carbons.length; i++) {
       let con = [i+1];
